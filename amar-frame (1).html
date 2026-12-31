@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>আমার ফ্রেম স্টুডিও</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"Hind Siliguri","Noto Sans Bengali",sans-serif;background:#f3f4f6;color:#17202e}
+header{background:#111a2e;color:#fff;padding:14px 16px;font-size:20px;font-weight:700}
+main{max-width:720px;margin:auto;padding:12px}
+button,input,textarea{font:inherit}
+button{border:1px solid #cbd0d8;background:#fff;border-radius:10px;padding:9px 12px;cursor:pointer;color:inherit}
+button.on{background:#111a2e;color:#fff}
+#cats{display:flex;gap:8px;overflow-x:auto;padding-bottom:8px}
+#cats button{flex:none;text-align:center;min-width:86px}
+#cats span{display:block;font-size:24px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+#grid canvas{width:100%;height:auto;border-radius:8px;background:#ddd;cursor:pointer}
+#editor{display:none}
+#c{width:100%;max-height:70vh;object-fit:contain;touch-action:none;display:block}
+label{display:block;margin:10px 0 3px;font-weight:600}
+input[type=text],textarea,input[type=range],input[type=file]{width:100%}
+input[type=text],textarea{padding:9px;border:1px solid #cbd0d8;border-radius:8px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+.primary{background:#0b7a5c;color:#fff;border:0;font-weight:700}
+#msg{min-height:1.4em;color:#8a4b00}
+</style>
+</head>
+<body>
+<header>🖼️ আমার ফ্রেম স্টুডিও</header>
+<main>
+<section id="home">
+<div id="cats"></div>
+<p id="count"></p>
+<div id="grid"></div>
+</section>
+<section id="editor">
+<div class="row"><button id="back">← সব টেমপ্লেট</button></div>
+<div class="row"><canvas id="c"></canvas></div>
+<p id="msg"></p>
+<div class="row"><button class="primary" id="png">⬇️ ছবি ডাউনলোড</button><button id="video">🎬 ভিডিও বানান</button><button id="thumb">▶️ থাম্বনেইল বানান</button></div>
+<label>মূল ছবি</label><input type="file" id="photo" accept="image/*">
+<label>ছবি ছোট-বড় (সরাতে টানুন)</label><input type="range" id="zoom" min="0.5" max="3" step="0.01" value="1">
+<div class="row"><button id="ai" class="primary">🤖 AI দিয়ে ছবি কাটুন</button><button id="bg">✂️ একরঙা ব্যাকগ্রাউন্ড রিমুভ</button><button id="undo">↩️ আসল ছবি</button></div>
+<label>রিমুভের মাত্রা (একরঙা ব্যাকগ্রাউন্ডে ভালো কাজ করে)</label><input type="range" id="tol" min="10" max="120" value="45">
+<label>শিরোনাম</label><textarea id="h" rows="2"></textarea>
+<label>উপশিরোনাম</label><input type="text" id="s">
+<label>নাম / তারিখ</label><input type="text" id="n">
+<label>চ্যানেল বা প্রতিষ্ঠানের নাম</label><input type="text" id="b">
+<label>লেখার আকার</label><input type="range" id="size" min="0.6" max="1.5" step="0.05" value="1">
+<div class="row">প্রধান রং <input type="color" id="ca"> হাইলাইট <input type="color" id="cb"> গাঢ় রং <input type="color" id="cd"></div>
+<label>লোগো</label><input type="file" id="logo" accept="image/*">
+<label>নেতার ছবি ১ (রঙিন নির্বাচনী পোস্টার)</label><input type="file" id="l1" accept="image/*">
+<label>নেতার ছবি ২</label><input type="file" id="l2" accept="image/*">
+<label>নির্বাচনী মার্কা</label><input type="file" id="mark" accept="image/*">
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const PAL=['#c8102e #ffd100 #1a0b0e #fff5f5','#0b4ea2 #ffcc33 #081a33 #f2f7ff','#00684a #f4d35e #06231a #f1fbf6','#5b2a86 #ffb000 #1d0d2b #faf5ff','#111827 #ef4444 #05070c #f5f5f5','#b45309 #fde68a #2b1503 #fffbeb','#0f766e #fb7185 #042f2e #f0fdfa','#9d174d #a7f3d0 #2a0715 #fdf2f8','#1d4ed8 #a3e635 #0b1238 #eff6ff','#7f1d1d #fbbf24 #1c0606 #fef7ed','#166534 #ef4444 #052e12 #f7fee7','#334155 #38bdf8 #0f172a #f8fafc','#c2410c #67e8f9 #271006 #fff7ed','#4338ca #f9a8d4 #12103a #eef2ff','#065f73 #facc15 #06202a #ecfeff','#831843 #fdba74 #220411 #fff1f2'].map(s=>s.split(' '));
+/* p: [shape,x,y,w,h,color,alpha]; ph: photo [x,y,w,h,circle]; t: text boxes [x,y,w,h,color,align]; values are fractions */
+const F=[0,0,1,1];
+const L=(bg,ph,p,h,s,n,b,m)=>({bg,ph,p,t:{h,s,n,b},m:m||[.87,.15,.09]});
+const CATS=[
+['news','📰','নিউজ',1080,1080,['বড় খবরের শিরোনাম এখানে লিখুন','বিস্তারিত কমেন্টে','২৮ ডিসেম্বর ২০২৬','আপনার চ্যানেল'],[
+ L('d',[0,0,1,.68],[['r',0,.68,1,.32,'d'],['r',0,.66,1,.025,'b'],['r',.04,.04,.34,.08,'a']],[.05,.71,.9,.17,'w'],[.05,.89,.6,.05,'b','left'],[.65,.89,.3,.05,'w','right'],[.05,.05,.32,.06,'w']),
+ L('l',[.04,.16,.92,.54],[['r',0,0,1,.12,'a'],['r',0,.93,1,.07,'d']],[.05,.72,.9,.15,'d'],[.05,.87,.9,.05,'a'],[.05,.94,.9,.045,'w'],[.05,.02,.9,.08,'w']),
+ L('a',F,[['fade',0,.4,1,.6,'d'],['r',.05,.6,.22,.012,'b']],[.05,.64,.9,.22,'w','left'],[.05,.87,.9,.05,'b','left'],[.05,.93,.6,.04,'w','left'],[.66,.04,.3,.06,'w','right']),
+ L('a',[.05,.05,.9,.55],[['r',.05,.62,.9,.33,'l'],['r',.05,.6,.9,.02,'b']],[.09,.65,.82,.17,'d'],[.09,.83,.82,.05,'a'],[.09,.89,.82,.04,'d'],[.3,.955,.4,.04,'w']),
+ L('d',[.4,0,.6,1],[['slant',0,0,.56,1,'a'],['r',.04,.86,.3,.008,'b']],[.04,.22,.42,.45,'w','left'],[.04,.69,.4,.07,'b','left'],[.04,.89,.4,.05,'w','left'],[.04,.07,.38,.08,'w','left']),
+ L('d',[0,.3,1,.7],[['r',0,0,1,.3,'a'],['r',.3,.27,.4,.07,'b'],['r',0,.92,1,.08,'d']],[.05,.04,.9,.21,'w'],[.32,.28,.36,.05,'d'],[.05,.935,.5,.045,'w','left'],[.55,.935,.4,.045,'b','right'])]],
+['vote','🗳️','নির্বাচন',1080,1080,['আপনার মূল্যবান ভোট দিন','চেয়ারম্যান পদপ্রার্থী','প্রার্থীর নাম','ইউনিয়ন পরিষদ নির্বাচন'],[
+ L('l',[.04,.18,.56,.6],[['r',0,0,1,.14,'a'],['r',0,.8,1,.2,'d'],['c',.64,.45,.32,.32,'b']],[.05,.02,.9,.1,'w'],[.05,.82,.9,.06,'b'],[.05,.89,.9,.09,'w'],[.62,.2,.35,.12,'d'],[.8,.61,.12]),
+ L('a',[.22,.17,.56,.56,1],[['c',.2,.15,.6,.6,'b'],['r',0,.77,1,.23,'l']],[.05,.03,.9,.1,'w'],[.05,.79,.9,.05,'a'],[.05,.85,.9,.08,'d'],[.05,.94,.9,.045,'a'],[.82,.66,.11]),
+ L('d',[.3,0,.7,.82],[['slant',0,0,.45,1,'a'],['r',0,.8,1,.2,'b']],[.03,.12,.34,.36,'w','left'],[.03,.52,.32,.1,'b','left'],[.04,.82,.7,.11,'d','left'],[.04,.94,.7,.045,'d','left'],[.87,.9,.085]),
+ L('b',[.08,.12,.84,.6],[['r',0,.75,1,.25,'a']],[.05,.77,.68,.09,'w','left'],[.05,.87,.68,.05,'b','left'],[.05,.93,.68,.05,'w','left'],[.1,.035,.8,.06,'d'],[.85,.86,.11]),
+ L('l',[.46,.12,.5,.76],[['r',0,0,.04,1,'a'],['r',.04,.9,.96,.1,'a'],['c',.08,.6,.28,.28,'b']],[.07,.14,.36,.25,'a','left'],[.07,.4,.36,.06,'d','left'],[.07,.49,.36,.08,'d','left'],[.07,.92,.86,.06,'w'],[.22,.74,.11]),
+ L('a',[0,0,1,.66],[['fade',0,.4,1,.3,'a'],['c',.69,.52,.27,.27,'l']],[.04,.7,.92,.13,'w'],[.04,.84,.92,.05,'b'],[.04,.9,.92,.07,'w'],[.04,.03,.55,.06,'w','left'],[.84,.54,.1])]],
+['sport','⚽','খেলাধুলা',1080,1350,['দুর্দান্ত জয়!','বাংলাদেশ বনাম প্রতিপক্ষ','ম্যাচ সেরা: খেলোয়াড়ের নাম','আপনার স্পোর্টস পেজ'],[
+ L('d',F,[['slant',0,.62,1,.38,'a'],['r',0,.93,1,.07,'b']],[.05,.68,.9,.13,'w'],[.05,.82,.9,.05,'b'],[.05,.88,.9,.04,'w'],[.05,.945,.9,.04,'d']),
+ L('a',[.1,.2,.8,.6],[['slant',0,0,.7,.18,'d'],['r',0,.8,1,.2,'d'],['r',.1,.19,.8,.012,'b']],[.05,.03,.6,.12,'w','left'],[.05,.82,.9,.06,'b'],[.05,.9,.9,.05,'w'],[.6,.14,.36,.04,'w','right']),
+ L('l',[.06,.05,.88,.6,0],[['r',.06,.66,.88,.2,'a'],['r',.06,.87,.88,.09,'d']],[.1,.68,.8,.16,'w'],[.1,.885,.8,.06,'b'],[.06,.01,.88,.035,'d'],[.06,.965,.88,.03,'a']),
+ L('d',[.12,.17,.76,.61,1],[['c',.09,.15,.82,.66,'b']],[.05,.02,.9,.11,'b'],[.05,.83,.9,.06,'w'],[.05,.9,.9,.04,'w'],[.05,.95,.9,.035,'b']),
+ L('b',[.35,0,.65,.75],[['slant',0,0,.5,.75,'d'],['r',0,.75,1,.25,'a']],[.04,.2,.36,.3,'w','left'],[.05,.78,.9,.06,'w'],[.05,.86,.9,.05,'b'],[.05,.93,.9,.04,'w']),
+ L('a',[0,.14,1,.64],[['fade',0,.55,1,.25,'d'],['r',0,.78,1,.22,'d'],['r',0,.135,1,.01,'b']],[.05,.67,.9,.15,'b'],[.05,.83,.9,.05,'w'],[.05,.9,.9,.05,'w'],[.05,.035,.9,.07,'w'])]],
+['thumb','▶️','থাম্বনেইল',1280,720,['অবিশ্বাস্য ঘটনা!','পুরো ভিডিও দেখুন','পর্ব ০১','আপনার চ্যানেল'],[
+ L('d',[.45,0,.55,1],[['slant',0,0,.62,1,'a'],['r',.04,.7,.4,.14,'b']],[.04,.12,.48,.55,'w','left'],[.05,.72,.38,.1,'d'],[.04,.88,.3,.08,'w','left'],[.7,.04,.27,.09,'w','right']),
+ L('a',[0,0,.5,1],[['r',.5,0,.02,1,'b']],[.55,.12,.42,.52,'w'],[.55,.67,.42,.12,'b'],[.55,.83,.42,.09,'w'],[.55,.03,.42,.07,'w']),
+ L('d',F,[['fade',0,.35,1,.65,'d'],['r',0,.96,1,.04,'b']],[.04,.55,.92,.27,'b','left'],[.04,.83,.7,.1,'w','left'],[.75,.84,.22,.08,'w','right'],[.04,.05,.35,.09,'w','left']),
+ L('b',[.3,.04,.4,.62,1],[['c',.29,.02,.42,.66,'a'],['r',0,.68,1,.32,'d']],[.04,.69,.92,.2,'w'],[.04,.9,.6,.08,'b','left'],[.75,.9,.21,.08,'w','right'],[.02,.05,.25,.09,'d']),
+ L('l',[.04,.25,.55,.7],[['r',0,0,1,.22,'d'],['r',.62,.3,.34,.5,'a']],[.04,.03,.92,.17,'b'],[.64,.34,.3,.3,'w'],[.64,.67,.3,.1,'b'],[.62,.85,.34,.09,'d']),
+ L('a',[.25,0,.5,1],[['slant',0,0,.36,1,'d'],['r',.66,.6,.32,.3,'b']],[.02,.15,.28,.6,'w','left'],[.68,.65,.28,.2,'d'],[.02,.85,.28,.08,'b','left'],[.68,.06,.29,.09,'w','right'])]],
+['wish','🎉','শুভেচ্ছা',1080,1080,['ঈদ মোবারক','সবাইকে আন্তরিক শুভেচ্ছা','আপনার নাম','আপনার প্রতিষ্ঠান'],[
+ L('a',[.25,.26,.5,.5,1],[['c',.23,.24,.54,.54,'b'],['c',-.2,-.2,.45,.45,'d',.5],['c',.75,.75,.45,.45,'d',.5]],[.1,.04,.8,.14,'b'],[.1,.19,.8,.04,'w'],[.1,.82,.8,.07,'w'],[.1,.91,.8,.045,'b']),
+ L('d',[.15,.3,.7,.5],[['r',.15,.28,.7,.012,'b'],['r',.15,.808,.7,.012,'b'],['c',.04,.04,.1,.1,'a'],['c',.86,.04,.1,.1,'a']],[.15,.07,.7,.13,'b'],[.1,.21,.8,.05,'w'],[.1,.84,.8,.07,'w'],[.1,.93,.8,.04,'b']),
+ L('l',[0,0,1,.6],[['c',-.25,.5,1.5,.5,'l'],['r',0,.92,1,.08,'a']],[.05,.63,.9,.13,'a'],[.05,.77,.9,.06,'d'],[.05,.85,.9,.05,'a'],[.05,.935,.9,.045,'w']),
+ L('b',[.06,.06,.88,.62],[['r',.06,.7,.88,.24,'d']],[.1,.72,.8,.11,'b'],[.1,.83,.8,.05,'w'],[.1,.89,.8,.04,'w'],[.1,.95,.8,.04,'d']),
+ L('d',F,[['fade',0,.45,1,.55,'a'],['r',.3,.79,.4,.006,'b']],[.05,.62,.9,.16,'b'],[.05,.81,.9,.05,'w'],[.05,.88,.9,.05,'w'],[.05,.945,.9,.04,'b']),
+ L('a',[.4,.3,.56,.66],[['c',-.15,.55,.6,.6,'b',.35]],[.05,.06,.9,.18,'w','left'],[.05,.33,.32,.14,'b','left'],[.05,.75,.32,.07,'w','left'],[.05,.86,.32,.05,'b','left'])]],
+['quote','💬','উক্তি',1080,1080,['“স্বপ্ন দেখো, তারপর কাজ শুরু করো”','আজকের ভাবনা','বক্তার নাম','আপনার পেজ'],[
+ L('d',[.4,.64,.2,.2,1],[['c',.39,.63,.22,.22,'b']],[.1,.18,.8,.36,'w'],[.1,.08,.8,.05,'b'],[.1,.87,.8,.05,'w'],[.1,.94,.8,.035,'b']),
+ L('l',[0,0,.42,1],[['r',.42,0,.015,1,'a']],[.48,.2,.46,.45,'d','left'],[.48,.09,.46,.05,'a','left'],[.48,.72,.46,.06,'a','left'],[.48,.9,.46,.045,'d','left']),
+ L('a',[.06,.72,.22,.22,1],[['r',.06,.06,.88,.6,'l']],[.11,.16,.78,.42,'d'],[.11,.09,.78,.045,'a'],[.32,.76,.62,.07,'w','left'],[.32,.86,.62,.05,'b','left']),
+ L('d',F,[['r',0,0,1,1,'d',.65],['r',.08,.2,.01,.5,'b']],[.13,.2,.77,.5,'w','left'],[.08,.09,.84,.05,'b','left'],[.08,.77,.84,.06,'w','left'],[.08,.9,.84,.04,'b','left']),
+ L('b',[.33,.06,.34,.34,1],[['c',.31,.04,.38,.38,'a'],['r',0,.45,1,.55,'l']],[.08,.5,.84,.3,'d'],[.08,.82,.84,.04,'a'],[.08,.88,.84,.05,'d'],[.08,.945,.84,.035,'a']),
+ L('a',[.55,.55,.45,.45],[['c',-.2,-.2,.5,.5,'b',.3],['slant',0,.82,.65,.18,'d']],[.08,.14,.84,.38,'w','left'],[.08,.56,.44,.06,'b','left'],[.08,.68,.44,.06,'w','left'],[.05,.89,.45,.05,'w','left'])]]
+];
+CATS[1][6].unshift(...[0,1,2,3,4,5,6,7].map(fx=>({fx})));
+const T=[];CATS.forEach(c=>c[6].forEach((l,li)=>PAL.forEach((p,pi)=>T.push({c,l,p,id:`${c[0]}-${li}-${pi}`}))));
+let cur,photo,orig,logo,mark,zoom=1,ox=0,oy=0,last,busy=false,lead=[];
+
+function lines(x,str,w){const out=[];str.split('\n').forEach(par=>{let line='';par.split(' ').forEach(word=>{const t=line?line+' '+word:word;if(line&&x.measureText(t).width>w){out.push(line);line=word}else line=t});out.push(line)});return out}
+function fit(x,str,box,W,H,col,scale){
+ const [bx,by,bw,bh]=box,w=bw*W,h=bh*H;let size=Math.min(h*.8,W*.1)*scale,ls;
+ do{x.font=`700 ${size}px "Hind Siliguri","Noto Sans Bengali",sans-serif`;ls=lines(x,str,w);if(ls.length*size*1.3<=h*Math.max(scale,1)&&ls.every(l=>x.measureText(l).width<=w))break;size-=2}while(size>12);
+ const al=box[5]||'center';x.textAlign=al;x.textBaseline='middle';x.fillStyle=col;
+ const tx=bx*W+(al==='left'?0:al==='right'?w:w/2),top=by*H+(h-ls.length*size*1.3)/2;
+ ls.forEach((l,i)=>x.fillText(l,tx,top+(i+.5)*size*1.3,w));
+}
+function cover(x,im,X,Y,W,H,z,dx,dy){const s=Math.max(W/im.width,H/im.height)*z,w=im.width*s,h=im.height*s;x.drawImage(im,X+(W-w)/2+dx,Y+(H-h)/2+dy,w,h)}
+function contain(x,im,X,Y,W,H){const s=Math.min(W/im.width,H/im.height);x.drawImage(im,X+(W-im.width*s)/2,Y+(H-im.height*s)/2,im.width*s,im.height*s)}
+/* t: 0..1 animation progress, 1 = finished still */
+function render(x,tpl,o,t){
+ const W=x.canvas.width,H=x.canvas.height,l=tpl.l,C=o.col,ease=v=>1-Math.pow(1-Math.max(0,Math.min(1,v)),3);
+ if(l.fx!==undefined)return poster(x,tpl,o,t,l.fx);
+ x.globalAlpha=1;x.fillStyle=C[l.bg];x.fillRect(0,0,W,H);
+ const [px,py,pw,ph,round]=l.ph,X=px*W,Y=py*H,w=pw*W,h=ph*H;
+ const shape=a=>{const [k,sx,sy,sw,sh,col,al]=a,A=sx*W,B=sy*H,D=sw*W,E=sh*H;x.globalAlpha=al??1;x.fillStyle=C[col];x.beginPath();
+  if(k==='c')x.ellipse(A+D/2,B+E/2,D/2,E/2,0,0,7);
+  else if(k==='slant'){x.moveTo(A,B);x.lineTo(A+D,B);x.lineTo(A+D*.78,B+E);x.lineTo(A,B+E)}
+  else{if(k==='fade'){const g=x.createLinearGradient(0,B,0,B+E);g.addColorStop(0,C[col]+'00');g.addColorStop(.8,C[col]);x.fillStyle=g}x.rect(A,B,D,E)}
+  x.fill();x.globalAlpha=1};
+ /* circles listed in a layout with a round photo sit behind it as a ring */
+ if(round)l.p.forEach(shape);
+ x.save();x.beginPath();round?x.ellipse(X+w/2,Y+h/2,w/2,h/2,0,0,7):x.rect(X,Y,w,h);x.clip();
+ if(o.photo)cover(x,o.photo,X,Y,w,h,o.zoom*(1+.08*(1-t)),o.ox,o.oy);
+ else{x.fillStyle='#c9ced8';x.fillRect(X,Y,w,h);x.fillStyle='#8b93a3';x.beginPath();x.arc(X+w/2,Y+h*.4,Math.min(w,h)*.15,0,7);x.ellipse(X+w/2,Y+h*.83,w*.25,h*.24,0,0,7);x.fill()}
+ x.restore();
+ if(!round){x.save();x.translate(-(1-ease(t*2.5))*W,0);l.p.forEach(shape);x.restore()}
+ const col=k=>k==='w'?'#ffffff':C[k];
+ ['h','s','n','b'].forEach((k,i)=>{const e=ease(t*3-.5-i*.3);x.globalAlpha=e;x.save();x.translate(0,(1-e)*40);if(o.text[i])fit(x,o.text[i],l.t[k],W,H,col(l.t[k][4]),o.size);x.restore()});
+ x.globalAlpha=1;
+ const [mx,my,mr]=l.m,R=mr*Math.min(W,H);
+ if(tpl.c[0]==='vote'){x.fillStyle='#fff';x.beginPath();x.arc(mx*W,my*H,R,0,7);x.fill();
+  if(o.mark)contain(x,o.mark,mx*W-R*.7,my*H-R*.7,R*1.4,R*1.4);else{x.fillStyle='#111';x.textAlign='center';x.textBaseline='middle';x.font=`700 ${R*.5}px sans-serif`;x.fillText('মার্কা',mx*W,my*H)}}
+ if(o.logo)contain(x,o.logo,W*.02,H*.02,W*.13,H*.09);
+}
+
+/* colourful election posters: large cut-out candidate plus two leader photos */
+function poster(x,tpl,o,t,v){
+ const W=1080,H=1080,C=o.col,e=Math.min(1,t*2),TAU=Math.PI*2;
+ const fill=(c,a=1)=>{x.fillStyle=c;x.globalAlpha=a};
+ const circle=(cx,cy,r,c,a)=>{fill(c,a);x.beginPath();x.arc(cx,cy,r,0,TAU);x.fill();x.globalAlpha=1};
+ const poly=(pts,c,a)=>{fill(c,a);x.beginPath();pts.forEach((q,i)=>i?x.lineTo(...q):x.moveTo(...q));x.fill();x.globalAlpha=1};
+ const side=v%2?-1:1, cx=540+side*(v<2?0:200);
+ const g=v%4<2?x.createRadialGradient(cx,500,50,540,540,850):x.createLinearGradient(0,0,W,H);
+ g.addColorStop(0,v===1||v===6?'#ffffff':C.a);g.addColorStop(.55,C.a);g.addColorStop(1,C.d);fill(g);x.fillRect(0,0,W,H);
+ if(v===0||v===5)for(let i=0;i<24;i+=2){const a=i*TAU/24;poly([[cx,560],[cx+1200*Math.cos(a),560+1200*Math.sin(a)],[cx+1200*Math.cos(a+TAU/24),560+1200*Math.sin(a+TAU/24)]],C.b,.22)}
+ if(v===1)for(let i=0;i<3;i++){x.beginPath();fill([C.b,C.l,C.d][i],.75);x.moveTo(0,520+i*110);x.bezierCurveTo(300,380+i*110,700,720+i*90,W,470+i*100);x.lineTo(W,H);x.lineTo(0,H);x.fill();x.globalAlpha=1}
+ if(v===2)for(let i=0;i<5;i++)poly([[500+i*150,0],[570+i*150,0],[170+i*150,H],[100+i*150,H]],i%2?C.l:C.b,.25);
+ if(v===3){for(let r=520;r>100;r-=90)circle(cx,500,r,(r/90|0)%2?C.b:C.l,.2)}
+ if(v===4)for(let i=0;i<14;i++)for(let j=0;j<14;j++)circle(i*82+(j%2)*41,j*82,(i+j)/2.2,C.l,.3);
+ if(v===6){poly([[0,0],[520,0],[0,520]],C.b);poly([[W,H],[360,H],[W,360]],C.d,.85)}
+ if(v===7)for(let i=0;i<90;i++){x.save();x.translate(i*397%W,i*211%800);x.rotate(i);fill([C.b,C.l,'#ffffff'][i%3],.8);x.fillRect(-12,-5,24,10);x.restore();x.globalAlpha=1}
+ /* candidate, standing on the bottom panel */
+ x.save();x.translate(0,(1-e)*200);
+ if(o.photo){const k=Math.min((v<2?800:700)/o.photo.width,720/o.photo.height)*o.zoom,w=o.photo.width*k,h=o.photo.height*k;
+  x.shadowColor='#0008';x.shadowBlur=35;x.drawImage(o.photo,cx-w/2+o.ox,850-h+o.oy,w,h)}
+ else{fill('#e4e7ee');x.beginPath();x.arc(cx,410,145,0,TAU);x.fill();x.beginPath();x.ellipse(cx,860,290,300,0,Math.PI,TAU);x.fill()}
+ x.restore();
+ /* leaders */
+ const spots=v<2?[[140,285],[940,285]]:[[side>0?150:930,310],[side>0?370:710,310]];
+ spots.forEach(([lx,ly],i)=>{circle(lx,ly,108,C.b);circle(lx,ly,98,'#dfe3ea');const im=o.lead&&o.lead[i];
+  if(im){x.save();x.beginPath();x.arc(lx,ly,98,0,TAU);x.clip();cover(x,im,lx-98,ly-98,196,196,1,0,0);x.restore()}
+  else{fill('#555');x.textAlign='center';x.textBaseline='middle';x.font='700 34px sans-serif';x.fillText('নেতার ছবি',lx,ly)}});
+ const say=(str,box,c)=>{if(!str)return;x.save();x.shadowColor='#000a';x.shadowBlur=c==='#ffffff'?10:0;fit(x,str,box,W,H,c,o.size);x.restore()};
+ fill(C.d,.82);x.fillRect(0,0,W,150);x.globalAlpha=1;fill(C.b);x.fillRect(0,150,W,10);
+ say(o.text[3],[.04,.005,.92,.06],'#ffffff');say(o.text[0],[.04,.065,.92,.07],C.b);
+ if(v%3===0){poly([[0,850],[W,800],[W,H],[0,H]],C.d);poly([[0,835],[W,785],[W,800],[0,850]],C.b)}
+ else if(v%3===1){fill(C.d);x.fillRect(0,830,W,250);fill(C.b);x.fillRect(0,815,W,15)}
+ else{fill(C.d);x.beginPath();x.roundRect(30,825,1020,230,40);x.fill();x.lineWidth=8;x.strokeStyle=C.b;x.stroke()}
+ say(o.text[1],[.04,.79,.66,.055],C.b);say(o.text[2],[.04,.84,.68,.09],'#ffffff');
+ const mx=915,my=915;circle(mx,my,128,C.b);circle(mx,my,115,'#ffffff');
+ if(o.mark)contain(x,o.mark,mx-80,my-80,160,160);else{fill('#111');x.textAlign='center';x.textBaseline='middle';x.font='700 52px sans-serif';x.fillText('মার্কা',mx,my)}
+ say('মার্কায় ভোট দিন',[.08,.933,.6,.035],'#ffffff');
+ if(o.logo)contain(x,o.logo,20,175,120,90);
+}
+const base=t=>({col:{a:t.p[0],b:t.p[1],d:t.p[2],l:t.p[3]},text:t.c[5],size:1,zoom:1,ox:0,oy:0});
+function state(){return{col:{a:$('ca').value,b:$('cb').value,d:$('cd').value,l:cur.p[3]},text:['h','s','n','b'].map(i=>$(i).value),size:+$('size').value,zoom,ox,oy,photo,logo,mark,lead}}
+const draw=(t=1)=>render($('c').getContext('2d'),cur,state(),t);
+
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){const cv=e.target;render(cv.getContext('2d'),cv.tpl,base(cv.tpl),1);io.unobserve(cv)}}),{rootMargin:'300px'});
+function show(key,btn){
+ document.querySelectorAll('#cats button').forEach(b=>b.classList.toggle('on',b===btn));
+ io.disconnect();$('grid').innerHTML='';
+ const list=T.filter(t=>t.c[0]===key);
+ $('count').textContent=`এই ক্যাটাগরিতে ${list.length}টি, মোট ${T.length}টি টেমপ্লেট`;
+ list.sort((a,b)=>a.id.split('-')[2]-b.id.split('-')[2]).forEach(t=>{const cv=document.createElement('canvas');cv.width=t.c[3]/4;cv.height=t.c[4]/4;cv.tpl=t;cv.onclick=()=>open(t);$('grid').append(cv);io.observe(cv)});
+}
+function open(t){
+ const keep=cur&&cur.c===t.c;cur=t;$('c').width=t.c[3];$('c').height=t.c[4];
+ if(!keep)['h','s','n','b'].forEach((k,i)=>$(k).value=t.c[5][i]);
+ $('ca').value=t.p[0];$('cb').value=t.p[1];$('cd').value=t.p[2];ox=oy=0;
+ $('home').style.display='none';$('editor').style.display='block';draw();scrollTo(0,0);
+}
+CATS.forEach(c=>{const b=document.createElement('button');b.innerHTML=`<span>${c[1]}</span>${c[2]}`;b.onclick=()=>show(c[0],b);$('cats').append(b)});
+$('back').onclick=()=>{$('editor').style.display='none';$('home').style.display='block'};
+['h','s','n','b','ca','cb','cd','size'].forEach(i=>$(i).oninput=()=>draw());
+$('zoom').oninput=e=>{zoom=+e.target.value;draw()};
+function load(file,done){if(!file)return;const u=URL.createObjectURL(file),i=new Image();i.onload=()=>{const s=Math.min(1,1600/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*s;c.height=i.height*s;c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);done(c);draw()};i.onerror=()=>$('msg').textContent='এই ছবিটি খোলা গেল না।';i.src=u}
+$('photo').onchange=e=>load(e.target.files[0],c=>{photo=orig=c;ox=oy=0;zoom=1;$('zoom').value=1});
+$('l1').onchange=e=>load(e.target.files[0],c=>lead[0]=c);
+$('l2').onchange=e=>load(e.target.files[0],c=>lead[1]=c);
+$('logo').onchange=e=>load(e.target.files[0],c=>logo=c);
+$('mark').onchange=e=>load(e.target.files[0],c=>mark=c);
+/* flood fill from the edges: removes a plain backdrop only */
+$('bg').onclick=()=>{
+ if(!orig){$('msg').textContent='আগে একটি ছবি দিন।';return}
+ const c=document.createElement('canvas'),W=c.width=orig.width,H=c.height=orig.height,x=c.getContext('2d');x.drawImage(orig,0,0);
+ const im=x.getImageData(0,0,W,H),d=im.data,seen=new Uint8Array(W*H),tol=(+$('tol').value)**2,stack=[];
+ const seed=(px,py)=>{const i=(py*W+px)*4;stack.push([py*W+px,d[i],d[i+1],d[i+2]])};
+ for(let i=0;i<W;i+=4){seed(i,0)}for(let i=0;i<H;i+=4){seed(0,i);seed(W-1,i)}
+ while(stack.length){const [p,r,g,b]=stack.pop();if(seen[p])continue;const i=p*4;if((d[i]-r)**2+(d[i+1]-g)**2+(d[i+2]-b)**2>tol)continue;seen[p]=1;d[i+3]=0;
+  const px=p%W;if(px)stack.push([p-1,r,g,b]);if(px<W-1)stack.push([p+1,r,g,b]);if(p>=W)stack.push([p-W,r,g,b]);if(p<W*(H-1))stack.push([p+W,r,g,b])}
+ x.putImageData(im,0,0);photo=c;draw();
+};
+$('ai').onclick=async()=>{
+ if(!orig){$('msg').textContent='আগে একটি ছবি দিন।';return}
+ const src=orig;$('ai').disabled=true;$('msg').textContent='ছবি কাটা হচ্ছে… প্রথমবার বেশি সময় লাগতে পারে।';
+ try{const m=await import('https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.5.5/+esm');
+  const blob=await (m.removeBackground||m.default)(await new Promise(r=>src.toBlob(r)));
+  const i=await createImageBitmap(blob);if(src===orig){photo=i;draw();$('msg').textContent='ছবি কাটা হয়েছে।'}}
+ catch(err){$('msg').textContent='AI চালু করা গেল না। ইন্টারনেট দেখে আবার চেষ্টা করুন।'}
+ $('ai').disabled=false;
+};
+$('undo').onclick=()=>{photo=orig;draw()};
+const cv=$('c');
+cv.onpointerdown=e=>{last=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=e=>{if(!last)return;const k=cv.width/Math.min(cv.clientWidth,cv.clientHeight*cv.width/cv.height);ox+=(e.clientX-last[0])*k;oy+=(e.clientY-last[1])*k;last=[e.clientX,e.clientY];draw()};
+cv.onpointerup=cv.onpointercancel=()=>last=null;
+function save(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+$('png').onclick=()=>{draw();cv.toBlob(b=>save(b,cur.id+'.png'))};
+$('video').onclick=()=>{
+ if(busy)return;if(!window.MediaRecorder||!cv.captureStream){$('msg').textContent='এই ব্রাউজারে ভিডিও বানানো যায় না। Chrome ব্যবহার করুন।';return}
+ busy=true;const type=['video/mp4','video/webm'].find(t=>MediaRecorder.isTypeSupported(t)),rec=new MediaRecorder(cv.captureStream(30),type?{mimeType:type}:{}),parts=[];
+ rec.ondataavailable=e=>parts.push(e.data);
+ rec.onstop=()=>{busy=false;save(new Blob(parts,{type:rec.mimeType}),cur.id+(rec.mimeType.includes('mp4')?'.mp4':'.webm'));$('msg').textContent='ভিডিও তৈরি হয়েছে।';draw()};
+ $('msg').textContent='৫ সেকেন্ডের ভিডিও তৈরি হচ্ছে…';draw(0);rec.start();const start=performance.now();
+ (function step(now){const s=(now-start)/1000;draw(Math.min(1,Math.max(0,s/3)));s<5?requestAnimationFrame(step):rec.stop()})(start);
+};
+$('thumb').onclick=()=>{const keep=['h','s','n','b'].map(i=>$(i).value),n=+cur.id.split('-')[2];open(T.find(t=>t.c[0]==='thumb'&&t.id.endsWith('-0-'+n)));['h','s','n','b'].forEach((k,i)=>$(k).value=keep[i]);draw()};
+show('news',$('cats').firstChild);
+</script>
+</body>
+</html>
